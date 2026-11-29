@@ -419,7 +419,7 @@ function lsSave(){ try{ localStorage.setItem(LS,JSON.stringify({settings:state.s
 
 const queues={};
 function writeDoc(name,body){
-  lsSave();
+  lsSave(); autoSoon();
   if(!db||!uid) return;
   const ref=db.collection("data/users/"+uid).doc(name);
   queues[name]=(queues[name]||Promise.resolve()).then(()=>ref.set(body)).catch(e=>{
@@ -941,7 +941,9 @@ document.getElementById("openSettings").addEventListener("click",()=>{
     ${learnedRows.length?`<ul class="learned">${learnedRows.map(([k,c])=>`<li><span>${esc(k)}</span><span>${esc((catById(c)||{name:"؟"}).name)} <button class="link danger" type="button" data-forget="${esc(k)}">انسى</button></span></li>`).join("")}</ul>`:`<p>لسه مفيش. لما تختار صنف لحاجة جديدة هتظهر هنا.</p>`}
     <div class="fld" style="display:flex;flex-direction:column;gap:6px"><b>نسخة احتياطية</b><span class="note">احفظ ملف فيه كل مصاريفك وابعته لنفسك أو حطه على Drive، وترجّع منه على أي موبايل.${state.settings.lastBackup?` آخر نسخة: ${esc(new Date(state.settings.lastBackup).toLocaleDateString(state.settings.digits==="en"?"en-GB":"ar-EG",{day:"numeric",month:"long",year:"numeric"}))}.`:""}</span>
       <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="secondary" type="button" id="backupBtn">احفظ نسخة احتياطية</button><button class="secondary" type="button" id="restoreBtn">استرجع من نسخة</button><input type="file" id="restoreFile" accept=".txt,.json,text/plain,application/json" hidden></div>
-      <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="secondary" type="button" id="ghSaveBtn">احفظ على GitHub</button><button class="secondary" type="button" id="ghLoadBtn">استرجع من GitHub</button><button class="link" type="button" id="ghSetupBtn">${ghCfg()?"إعدادات GitHub":"اربط GitHub"}</button></div></div>
+      <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="secondary" type="button" id="ghSaveBtn">احفظ على GitHub</button><button class="secondary" type="button" id="ghLoadBtn">استرجع من GitHub</button><button class="link" type="button" id="ghSetupBtn">${ghCfg()?"إعدادات GitHub":"اربط GitHub"}</button></div>
+      <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><input type="checkbox" id="autoOn" ${autoCfg().days?"checked":""}> نسخة تلقائية على GitHub كل <input type="number" id="autoDays" min="1" step="1" inputmode="numeric" value="${autoCfg().days||1}" style="width:70px;text-align:center" ${autoCfg().days?"":"disabled"}> يوم</label>
+      <span class="note" id="autoNote">${esc(autoNote())} النسخة بتتعمل لما تفتح البرنامج والمدة تكون عدّت.</span></div>
     <div class="row"><button class="primary" type="button" id="closeSet" style="padding:10px 18px">تمام</button></div>`, s=>{
     s.querySelector("#manageCats").addEventListener("click",()=>manageCats(()=>document.getElementById("openSettings").click()));
     s.querySelector("#backupBtn").addEventListener("click",makeBackup);
@@ -949,7 +951,10 @@ document.getElementById("openSettings").addEventListener("click",()=>{
     s.querySelector("#restoreFile").addEventListener("change",e=>{ const f=e.target.files&&e.target.files[0]; if(f) restoreBackup(f); e.target.value=""; });
     s.querySelector("#ghSaveBtn").addEventListener("click",ghSave);
     s.querySelector("#ghLoadBtn").addEventListener("click",ghList);
-    s.querySelector("#ghSetupBtn").addEventListener("click",()=>ghSetup());
+    s.querySelector("#ghSetupBtn").addEventListener("click",()=>ghSetup(()=>autoBackup()));
+    const aOn=s.querySelector("#autoOn"), aDays=s.querySelector("#autoDays");
+    const aSave=()=>{ let d=Math.floor(+aDays.value||0); if(d<1){ d=1; aDays.value=1; } aDays.disabled=!aOn.checked; autoSet({days:aOn.checked?d:0}); if(aOn.checked) setTimeout(autoBackup,500); };
+    aOn.addEventListener("change",aSave); aDays.addEventListener("change",aSave);
     s.querySelectorAll(".checks input").forEach(cb=>cb.addEventListener("change",()=>{
       const on=[...s.querySelectorAll(".checks input:checked")].map(x=>x.value);
       if(!on.length){ cb.checked=true; toast("لازم عملة واحدة على الأقل"); return; }
@@ -1094,14 +1099,75 @@ function ghSetup(after){
 async function ghSave(ev){
   const cfg=ghCfg(); if(!cfg){ ghSetup(ghSave); return; }
   const btn=ev&&ev.currentTarget; if(btn){ btn.disabled=true; btn.textContent="بحفظ..."; }
-  const now=new Date(), p2=n=>String(n).padStart(2,"0");
-  const stamp=now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+"_"+p2(now.getHours())+"-"+p2(now.getMinutes())+"-"+p2(now.getSeconds());
-  const data={app:"masarif",version:1,exportedAt:now.toISOString(),settings:state.settings,learned:state.learned,months:state.months};
-  try{
-    await gh(cfg,"/contents/backups/masarif-"+stamp+".json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:"Backup "+stamp,content:b64(JSON.stringify(data))})});
-    state.settings.lastBackup=now.toISOString(); saveProfile(); toast("اتحفظت على GitHub ✓");
-  }catch(e){ toast(ghErr(e)); }
+  try{ await ghPut(cfg,"Backup"); toast("اتحفظت على GitHub ✓"); }
+  catch(e){ toast(ghErr(e)); }
   finally{ if(btn&&btn.isConnected){ btn.disabled=false; btn.textContent="احفظ على GitHub"; } }
+}
+/* ---------- Automatic GitHub backup ----------
+   A PWA can't run in the background, so the check runs when the app opens, comes back to the
+   front, or after a change. Every backup is a NEW file, so nothing on GitHub is ever overwritten.
+   Per-device config (not inside backup files): localStorage "masarif-auto" = {days, last, sig, warn} */
+const AUK="masarif-auto";
+function autoCfg(){ let c=null; try{ c=JSON.parse(localStorage.getItem(AUK)||"null"); }catch(e){} c=Object.assign({days:1,last:null,sig:null,warn:null},c||{}); c.days=Math.max(0,Math.floor(+c.days||0)); return c; }
+function autoSet(patch){ try{ localStorage.setItem(AUK,JSON.stringify(Object.assign(autoCfg(),patch))); }catch(e){} }
+function itemCount(months){ let n=0; for(const v of Object.values(months||{})) if(Array.isArray(v)) n+=v.length; return n; }
+function backupData(now){ return {app:"masarif",version:1,exportedAt:now.toISOString(),settings:state.settings,learned:state.learned,months:state.months}; }
+function dataSig(){
+  const set=Object.assign({},state.settings); delete set.lastBackup;
+  const t=JSON.stringify([set,state.learned,state.months]); let h=0;
+  for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0;
+  return t.length+":"+h;
+}
+async function ghPut(cfg,msg){
+  const now=new Date(), p2=n=>String(n).padStart(2,"0"), n=itemCount(state.months);
+  const stamp=now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+"_"+p2(now.getHours())+"-"+p2(now.getMinutes())+"-"+p2(now.getSeconds());
+  await gh(cfg,"/contents/backups/masarif-"+stamp+"_n"+n+".json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:msg+" "+stamp+" ("+n+" items)",content:b64(JSON.stringify(backupData(now)))})});
+  state.settings.lastBackup=now.toISOString(); saveProfile();
+  autoSet({last:now.toISOString(),sig:dataSig(),warn:null});
+}
+// how many expenses the newest backup on GitHub holds (null = no backups yet)
+async function ghNewestCount(cfg){
+  let files=[];
+  try{ files=await (await gh(cfg,"/contents/backups")).json(); }catch(e){ if(e&&e.status===404) return null; throw e; }
+  files=(Array.isArray(files)?files:[]).filter(f=>f.type==="file"&&/^masarif-.*\.json$/.test(f.name)).sort((a,b)=>b.name.localeCompare(a.name));
+  if(!files.length) return null;
+  const m=files[0].name.match(/_n(\d+)\.json$/); if(m) return +m[1];
+  const r=await gh(cfg,"/contents/"+files[0].path.split("/").map(encodeURIComponent).join("/"),{headers:{"Accept":"application/vnd.github.raw+json"}});
+  try{ return itemCount(JSON.parse(await r.text()).months); }catch(e){ return null; }
+}
+function dayNo(d){ return Math.floor((d.getTime()-d.getTimezoneOffset()*60000)/86400000); }
+let autoBusy=false, autoT=null;
+function autoSoon(){ clearTimeout(autoT); autoT=setTimeout(autoBackup,8000); }
+async function autoBackup(){
+  const cfg=ghCfg(), a=autoCfg();
+  if(!cfg||!a.days||autoBusy||!navigator.onLine) return;
+  const now=new Date();
+  if(a.last&&dayNo(now)-dayNo(new Date(a.last))<a.days) return;      // not due yet
+  const n=itemCount(state.months);
+  if(!n) return;                                                       // never back up an empty app
+  if(a.sig&&a.sig===dataSig()){ autoSet({last:now.toISOString()}); return; } // nothing changed
+  autoBusy=true;
+  try{
+    const top=await ghNewestCount(cfg);
+    // a fresh install (or a phone that lost data) must not become the "newest" backup
+    if(top!=null&&n<top&&(top-n>=10||n<top*0.7)){
+      if(a.warn!==top+"/"+n){ autoSet({warn:top+"/"+n}); toast("النسخة على GitHub فيها "+fmtInt(top)+" مصروف وعندك "+fmtInt(n)+" بس. مش هعمل نسخة تلقائية، استرجع من GitHub الأول"); }
+      return;
+    }
+    await ghPut(cfg,"Auto backup");
+    toast("اتعملت نسخة تلقائية على GitHub ✓");
+  }catch(e){ /* offline or token problem: try again next time */ }
+  finally{ autoBusy=false; }
+}
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") setTimeout(autoBackup,2000); });
+window.addEventListener("online",()=>setTimeout(autoBackup,2000));
+function fmtWhen(iso){ return new Date(iso).toLocaleString(state.settings.digits==="en"?"en-GB":"ar-EG",{weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"}); }
+function autoNote(){
+  const a=autoCfg();
+  if(!ghCfg()) return "اربط GitHub الأول علشان النسخة التلقائية تشتغل.";
+  let t=a.last?"آخر نسخة على GitHub: "+fmtWhen(a.last)+".":"لسه متعملتش نسخة تلقائية.";
+  if(a.warn){ const [top,n]=a.warn.split("/"); t+=" ⚠️ النسخة التلقائية واقفة: على GitHub فيه "+fmtInt(+top)+" مصروف وعندك "+fmtInt(+n)+"، استرجع من GitHub الأول."; }
+  return t;
 }
 function backupLabel(name){
   const m=name.match(/(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})/); if(!m) return name;
@@ -1129,7 +1195,7 @@ async function ghList(ev){
 
 let tt; function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.hidden=false; clearTimeout(tt); tt=setTimeout(()=>t.hidden=true,2600); }
 
-lsLoad(); setNote("local"); render(); showTab(tab);
+lsLoad(); setNote("local"); render(); showTab(tab); setTimeout(autoBackup,3000);
 if("serviceWorker" in navigator){
   const hadSW=!!navigator.serviceWorker.controller; let reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(hadSW&&!reloaded){ reloaded=true; location.reload(); } });
