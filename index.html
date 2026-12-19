@@ -180,7 +180,10 @@ body{padding-bottom:calc(200px + env(safe-area-inset-bottom,0px))}
 .tabbar button[aria-current="page"]{color:var(--accent);font-weight:600}
 .tabbar button[aria-current="page"] svg{background:var(--accent-soft);border-radius:999px;width:46px;padding:0 12px;box-sizing:content-box}
 .summary.compact{padding:12px 14px;gap:4px}
-.summary.compact .curswitch,.summary.compact .total-label,.summary.compact .sub,.summary.compact .sum-budget{display:none}
+.summary.compact .curswitch,.summary.compact .total-label,.summary.compact .sub,.summary.compact .sum-budget,.summary.compact .sum-inc{display:none}
+.sum-inc{background:transparent;border:1px dashed color-mix(in srgb,var(--accent-ink) 45%,transparent);border-radius:12px;padding:8px 12px;color:var(--accent-ink);text-align:start;font-size:13px}
+.inc-amt{color:#2b8a3e} @media (prefers-color-scheme: dark){.inc-amt{color:#69db7c}}
+.switch-row{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px}
 .summary.compact .total{font-size:22px;justify-content:center}
 .toast{bottom:calc(190px + env(safe-area-inset-bottom,0px))}
 @media (max-width:380px){.addbar form{grid-template-columns:1fr 90px}.addbar .primary{grid-column:1 / -1;padding:10px}}
@@ -207,6 +210,7 @@ body{padding-bottom:calc(200px + env(safe-area-inset-bottom,0px))}
     <div class="total num"><span id="total">٠</span><small id="cur"></small></div>
     <div class="sub" id="subline"></div>
     <button type="button" class="sum-budget" id="sumBudget"></button>
+    <button type="button" class="sum-inc" id="sumInc"></button>
   </div>
 
   <div class="page" data-page="month">
@@ -241,6 +245,12 @@ body{padding-bottom:calc(200px + env(safe-area-inset-bottom,0px))}
     <ul class="cats" id="budCats"></ul>
     <div class="cards-tools"><button class="primary" type="button" id="openBudget" style="padding:10px 18px">عدّل الميزانية</button></div>
   </section>
+  <section class="card" aria-labelledby="incH">
+    <h2 id="incH">الدخل الإضافي <span id="incCount"></span></h2>
+    <div id="incSum"></div>
+    <ul class="log" id="incList"></ul>
+    <div class="cards-tools"><button class="primary" type="button" id="addInc" style="padding:10px 18px">+ سجّل دخل إضافي</button></div>
+  </section>
   </div>
 
   <div class="page" data-page="reports" hidden>
@@ -256,6 +266,10 @@ body{padding-bottom:calc(200px + env(safe-area-inset-bottom,0px))}
     <h2 id="yearH"><span id="yearTitle" style="font:inherit;color:inherit"></span> <span id="yearCount"></span></h2>
     <div class="year-total num"><span id="yearTotal"></span><small id="yearCur"></small></div>
     <ul class="months" id="months"></ul>
+  </section>
+  <section class="card" aria-labelledby="incYH">
+    <h2 id="incYH"><span id="incYTitle" style="font:inherit;color:inherit"></span></h2>
+    <div id="incYear"></div>
   </section>
   </div>
 
@@ -380,6 +394,7 @@ const state = {
   settings:{currency:"EGP", currencies:["EGP","SAR"], customCats:[], digits:"ar"},
   learned:{},          // itemKey -> catId
   months:{},           // "2026-11" -> [expenses]
+  income:{},           // "2026-11" -> [extra income entries], kept apart so expenses never change
   viewMonth: monthKey(new Date())
 };
 function monthKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
@@ -411,11 +426,24 @@ function budText(spent,limit){
   return `<span class="bud-${lv}">باقي ${fmt(Math.round((limit-spent)*100)/100)} من ${fmt(limit)} ${esc(L)} · استهلكت ${fmtInt(pct)}٪</span>`;
 }
 
+/* ---------- Extra income (overtime, side jobs...) per month, per currency ---------- */
+// state.income = {"2026-12":[{id,amt,src,ts,cur,note}]}; settings.incSources=[{id,name,color}]; settings.extraInBudget (missing = true)
+const DEFAULT_SRCS=[{id:"ot",name:"أوفر تايم",color:"#2b8a3e"},{id:"side",name:"شغلانة خارجية",color:"#1864ab"},{id:"bonus",name:"مكافأة / حافز",color:"#e67700"},{id:"gift",name:"هدية / عيدية",color:"#9c36b5"}];
+const SRC_COLORS=["#0b7285","#5f3dc4","#c2255c","#a5732b","#364fc7","#d9480f","#495057","#087f5b"];
+function incSources(){ return Array.isArray(state.settings.incSources)&&state.settings.incSources.length?state.settings.incSources:DEFAULT_SRCS; }
+function srcById(id){ return incSources().find(x=>x.id===id)||DEFAULT_SRCS.find(x=>x.id===id)||{id,name:"دخل تاني",color:"#868e96"}; }
+function extraInBudget(){ return state.settings.extraInBudget!==false; }
+function monthIncome(m,c){ const a=c||state.settings.currency; return (state.income[m]||[]).filter(x=>itemCur(x)===a); }
+function incSum(m,c){ return monthIncome(m,c).reduce((a,x)=>a+(+x.amt||0),0); }
+// the limit you spend from: fixed monthly budget, plus this month's extra income when that setting is on
+function effLimit(m){ const tl=totalLimit(); if(!tl) return null; return tl+(extraInBudget()?incSum(m):0); }
+function r2(n){ return Math.round(n*100)/100; }
+
 /* ---------- Storage: db when available, browser storage as fallback ---------- */
 let db=null, uid=null, ready=false;
 const LS="expenses-trial-v1";
-function lsLoad(){ try{ const j=JSON.parse(localStorage.getItem(LS)||"null"); if(j){ Object.assign(state.settings,j.settings||{}); state.learned=j.learned||{}; state.months=j.months||{}; } }catch(e){} }
-function lsSave(){ try{ localStorage.setItem(LS,JSON.stringify({settings:state.settings,learned:state.learned,months:state.months})); }catch(e){} }
+function lsLoad(){ try{ const j=JSON.parse(localStorage.getItem(LS)||"null"); if(j){ Object.assign(state.settings,j.settings||{}); state.learned=j.learned||{}; state.months=j.months||{}; state.income=(j.income&&typeof j.income==="object")?j.income:{}; } }catch(e){} }
+function lsSave(){ try{ localStorage.setItem(LS,JSON.stringify({settings:state.settings,learned:state.learned,months:state.months,income:state.income})); }catch(e){} }
 
 const queues={};
 function writeDoc(name,body){
@@ -428,6 +456,7 @@ function writeDoc(name,body){
 }
 function saveMonth(m){ writeDoc("m-"+m,{items:state.months[m]||[]}); }
 function saveProfile(){ writeDoc("profile",{settings:state.settings,learned:state.learned}); }
+function saveIncome(m){ writeDoc("i-"+m,{items:state.income[m]||[]}); }
 
 async function initDb(){
   try{
@@ -447,19 +476,20 @@ async function initDb(){
         // first time on the cloud: push anything saved in this browser
         first=false;
         if(Object.keys(state.months).length||Object.keys(state.learned).length){
-          saveProfile(); Object.keys(state.months).forEach(saveMonth);
+          saveProfile(); Object.keys(state.months).forEach(saveMonth); Object.keys(state.income).forEach(saveIncome);
         }
         return;
       }
       first=false;
       if(snap.metadata.hasPendingWrites) return;
-      const months={};
+      const months={}, income={};
       for(const doc of snap.docs){
         const data=doc.data()||{};
         if(doc.id==="profile"){ if(data.settings) state.settings=Object.assign({},state.settings,data.settings); state.learned=Object.assign({},data.learned||{}); }
         else if(doc.id.startsWith("m-")) months[doc.id.slice(2)]=(data.items||[]).slice();
+        else if(doc.id.startsWith("i-")) income[doc.id.slice(2)]=(data.items||[]).slice();
       }
-      state.months=months; lsSave(); render();
+      state.months=months; state.income=income; lsSave(); render();
     },err=>{ clearTimeout(timer); setNote("local"); db=null; });
   }catch(e){ setNote("local"); }
 }
@@ -508,15 +538,20 @@ function render(){
   if(othersText) document.getElementById("subline").textContent += " · وكمان صرفت "+othersText;
 
   // month budget
-  const tl=totalLimit(), sb=document.getElementById("sumBudget");
+  const tl=effLimit(m), base=totalLimit(), ex=incSum(m), sb=document.getElementById("sumBudget");
   if(tl){
     const lv=budLevel(total,tl), pct=Math.round(total/tl*100);
     sb.className="sum-budget"+(lv==="over"?" over":"");
-    sb.innerHTML=`<span class="sb-top"><span>ميزانية الشهر ${fmt(tl)} ${esc(cur().label)}</span><b class="num">${fmtInt(pct)}٪</b></span>
+    sb.innerHTML=`<span class="sb-top"><span>${ex&&extraInBudget()?`المتاح ${fmt(base)} + ${fmt(ex)} إضافي = ${fmt(tl)}`:`ميزانية الشهر ${fmt(tl)}`} ${esc(cur().label)}</span><b class="num">${fmtInt(pct)}٪</b></span>
       <span class="sb-bar"><i style="width:${Math.min(100,pct)}%"></i></span>
-      <span>${lv==="over"?"⚠ عديت الميزانية بـ "+fmt(Math.round((total-tl)*100)/100):"باقي "+fmt(Math.round((tl-total)*100)/100)} ${esc(cur().label)}</span>`;
+      <span>${lv==="over"?"⚠ عديت الميزانية بـ "+fmt(r2(total-tl)):"باقي "+fmt(r2(tl-total))} ${esc(cur().label)}</span>`;
   } else { sb.className="sum-budget"; sb.innerHTML=`<span>+ حط حد (ميزانية) للشهر بال${esc(cur().name)}</span>`; }
+  document.getElementById("sumInc").innerHTML = ex
+    ? `دخل إضافي الشهر ده: <b class="num">${fmt(ex)} ${esc(cur().label)}</b>${extraInBudget()?(base?" (محسوب في الميزانية)":""):" (على جنب كادخار)"} · سجّل تاني +`
+    : `+ سجّل دخل إضافي (أوفر تايم، شغلانة خارجية...)`;
   renderBudgetPage(total);
+  renderIncome(m,total);
+  renderIncomeYear(m.split("-")[0]);
 
   // categories (with a budget they show even before any spending)
   const by={}; items.forEach(x=>{ (by[x.cat]=by[x.cat]||{sum:0,n:0}); by[x.cat].sum+=x.price; by[x.cat].n++; });
@@ -704,7 +739,7 @@ function showTab(t){
 document.getElementById("tabbar").addEventListener("click",e=>{ const b=e.target.closest("[data-tab]"); if(b) showTab(b.dataset.tab); });
 
 function renderBudgetPage(total){
-  const tl=totalLimit(), L=esc(cur().label), m=state.viewMonth;
+  const tl=effLimit(state.viewMonth), L=esc(cur().label), m=state.viewMonth;
   const by={}; (state.months[m]||[]).forEach(x=>{ if(itemCur(x)===state.settings.currency) by[x.cat]=(by[x.cat]||0)+x.price; });
   const el=document.getElementById("budTotal");
   el.innerHTML = tl ? `<ul class="cats"><li><div class="cat-row"><span class="dot" style="background:var(--accent)"></span><span class="cat-name">الشهر كله</span><span class="cat-amt num">${fmt(total)} ${L}</span>
@@ -726,6 +761,114 @@ document.getElementById("budCats").addEventListener("click",e=>{
   const c=e.target.closest("[data-rep-cat]"); if(c){ openReport({kind:"cat",id:c.dataset.repCat}); return; }
   const g=e.target.closest("[data-rep-grp]"); if(g) openReport({kind:"grp",id:g.dataset.repGrp});
 });
+
+/* ---------- Extra income: page section, add/edit sheet, year report ---------- */
+function renderIncome(m,spent){
+  const L=esc(cur().label), list=monthIncome(m).slice().sort((a,b)=>b.ts-a.ts), ex=incSum(m), base=totalLimit(), inB=extraInBudget();
+  document.getElementById("incCount").textContent = list.length? monthTitle(m):"";
+  const by={}; list.forEach(x=>{ by[x.src]=(by[x.src]||0)+(+x.amt||0); });
+  const srcRows=Object.entries(by).sort((a,b)=>b[1]-a[1]);
+  let html="";
+  if(base||ex){
+    const avail=(base||0)+ex, left=avail-spent;
+    html+=`<div class="rep-stats">
+      <div><span>الميزانية الثابتة</span><b class="num">${base?fmt(base)+` <small>${L}</small>`:"مش محددة"}</b></div>
+      <div><span>دخل إضافي ${esc(MONTHS[+m.slice(5)-1])}</span><b class="num inc-amt">${fmt(ex)} <small>${L}</small></b></div>
+      <div><span>إجمالي الدخل</span><b class="num">${fmt(avail)} <small>${L}</small></b></div>
+      <div><span>صرفت</span><b class="num">${fmt(spent)} <small>${L}</small></b></div>
+      <div style="grid-column:1 / -1"><span>${left>=0?"فاضل معاك (توفير لو الشهر خلص كده)":"صرفت أكتر من دخلك بـ"}</span><b class="num" style="color:${left>=0?"inherit":"var(--danger)"}">${fmt(r2(Math.abs(left)))} <small>${L}</small></b></div>
+    </div>
+    <p class="note" style="margin:0">${inB?"الدخل الإضافي بيتزاد على الميزانية اللي بتصرف منها.":"الدخل الإضافي على جنب كادخار، ومش بيزود حد الصرف."} تقدر تغيّر ده من الإعدادات ⚙.</p>`;
+  }
+  if(srcRows.length>1){ const mx=srcRows[0][1]||1;
+    html+=`<ul class="months">${srcRows.map(([id,v])=>{ const c=srcById(id); return `<li><div style="display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:6px 0"><span class="m-name"><span class="dot" style="background:${c.color};display:inline-block"></span> ${esc(c.name)}</span><span class="m-amt num">${fmt(v)} ${L}</span><span class="bar" style="grid-column:1 / -1"><i style="width:${v/mx*100}%;background:${c.color}"></i></span></div></li>`; }).join("")}</ul>`; }
+  document.getElementById("incSum").innerHTML=html;
+  document.getElementById("incList").innerHTML = list.length ? list.map(x=>{ const c=srcById(x.src);
+    return `<li class="item" data-inc="${esc(x.id)}"><span class="item-name"><span class="dot" style="background:${c.color};display:inline-block"></span> ${esc(c.name)}${x.note?` <span class="note">· ${esc(x.note)}</span>`:""}</span><span class="item-price num inc-amt">+${fmt(x.amt)} ${L}</span>
+      <span class="item-tools"><span class="note">${esc(dayTitle(x.ts))}</span><button class="link" data-iact="edit" type="button">عدّل</button><button class="link danger" data-iact="del" type="button">امسح</button></span></li>`; }).join("")
+    : `<li class="empty">لو جالك أوفر تايم أو فلوس من شغلانة خارجية أو مكافأة، سجّلها هنا.<span>${inB?"هتتزاد على ميزانية الشهر وتقدر تصرف منها.":"هتتحط على جنب كادخار."}</span></li>`;
+}
+document.getElementById("incList").addEventListener("click",e=>{
+  const b=e.target.closest("[data-iact]"); if(!b) return;
+  const id=b.closest("[data-inc]").dataset.inc, m=state.viewMonth, x=(state.income[m]||[]).find(i=>i.id===id); if(!x) return;
+  if(b.dataset.iact==="edit"){ addIncome(m,x); return; }
+  if(b.dataset.armed){ state.income[m]=(state.income[m]||[]).filter(i=>i.id!==id); if(!state.income[m].length) delete state.income[m]; saveIncome(m); render(); toast("اتمسح"); }
+  else { b.dataset.armed="1"; b.textContent="متأكد؟ دوس تاني"; setTimeout(()=>{ if(b.isConnected){ delete b.dataset.armed; b.textContent="امسح"; } },3000); }
+});
+function dateVal(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function addIncome(om,x){
+  const c=x?itemCur(x):state.settings.currency, ci=curInfo(c), L=esc(ci.label);
+  let sel=x?x.src:(state.settings.lastSrc&&incSources().some(s=>s.id===state.settings.lastSrc)?state.settings.lastSrc:incSources()[0].id);
+  const now=new Date(), d0=x?new Date(x.ts):now;
+  const srcBtns=()=>incSources().map(s=>`<button type="button" data-src="${esc(s.id)}" class="${s.id===sel?"on":""}"><span class="dot" style="background:${s.color}"></span>${esc(s.name)}</button>`).join("");
+  openSheet(`<h3>${x?"عدّل الدخل الإضافي":"دخل إضافي"}</h3>
+    <p>بال${esc(ci.name)}. ${extraInBudget()?"هيتزاد على ميزانية الشهر اللي بتصرف منها.":"هيتحط على جنب كادخار ومش هيزود حد الصرف."}</p>
+    <label class="fld">المبلغ (${L})<input id="inAmt" class="money-in num" type="text" inputmode="decimal" placeholder="مثلاً 1500" value="${x?esc(String(x.amt)):""}"></label>
+    <div class="rep-sec">جه منين؟</div>
+    <div class="pick" id="srcPick">${srcBtns()}</div>
+    <div class="newcat"><input id="newSrc" type="text" placeholder="أو اكتب مصدر جديد" aria-label="مصدر جديد"><button class="secondary" type="button" id="newSrcBtn">أضف</button></div>
+    <label class="fld">ملاحظة (لو حابب)<input id="inNote" type="text" placeholder="مثلاً: أوفر تايم أسبوعين" value="${x&&x.note?esc(x.note):""}"></label>
+    <label class="fld">التاريخ<input id="inDate" type="date" max="${dateVal(now)}" value="${dateVal(d0)}"></label>
+    <div class="row"><button class="primary" type="button" id="inSave" style="padding:10px 18px">احفظ</button><button class="link" type="button" id="inCancel">إلغاء</button></div>`, s=>{
+    const amt=s.querySelector("#inAmt"); if(!x) setTimeout(()=>amt.focus(),50);
+    const pick=s.querySelector("#srcPick");
+    pick.addEventListener("click",e=>{ const b=e.target.closest("[data-src]"); if(!b) return; sel=b.dataset.src; pick.innerHTML=srcBtns(); });
+    const addSrc=()=>{ const inp=s.querySelector("#newSrc"), v=inp.value.trim(); if(!v) return;
+      const ex=incSources().find(q=>norm(q.name)===norm(v));
+      if(ex) sel=ex.id; else { const list=incSources().slice(); const id="s"+Date.now().toString(36); list.push({id,name:v,color:SRC_COLORS[list.length%SRC_COLORS.length]}); state.settings.incSources=list; sel=id; saveProfile(); }
+      inp.value=""; pick.innerHTML=srcBtns(); };
+    s.querySelector("#newSrcBtn").addEventListener("click",addSrc);
+    s.querySelector("#newSrc").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); addSrc(); } });
+    s.querySelector("#inCancel").addEventListener("click",closeSheet);
+    const save=()=>{
+      const a=parsePrice(amt.value); if(a===null){ toast("اكتب المبلغ بالأرقام، مثلاً 1500"); amt.focus(); return; }
+      const dv=s.querySelector("#inDate").value; let ts;
+      if(/^\d{4}-\d{2}-\d{2}$/.test(dv)){ const [y,mo,da]=dv.split("-").map(Number); const t=new Date(y,mo-1,da,d0.getHours(),d0.getMinutes(),d0.getSeconds()); ts=Math.min(t.getTime(),Date.now()); }
+      else ts=d0.getTime();
+      const m=monthKey(new Date(ts)), note=s.querySelector("#inNote").value.trim();
+      const entry={id:x?x.id:"i"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),amt:a,src:sel,ts,cur:c};
+      if(note) entry.note=note;
+      if(x){ state.income[om]=(state.income[om]||[]).filter(i=>i.id!==x.id); if(!state.income[om].length) delete state.income[om]; if(om!==m) saveIncome(om); }
+      (state.income[m]=state.income[m]||[]).push(entry); state.income[m].sort((p,q)=>p.ts-q.ts);
+      state.settings.lastSrc=sel; saveProfile(); saveIncome(m);
+      state.viewMonth=m; closeSheet(); render();
+      toast((x?"اتعدّل: ":"اتضاف ")+fmt(a)+" "+ci.label+" من "+srcById(sel).name);
+    };
+    s.querySelector("#inSave").addEventListener("click",save);
+    amt.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); save(); } });
+  });
+}
+document.getElementById("addInc").addEventListener("click",()=>addIncome());
+document.getElementById("sumInc").addEventListener("click",()=>addIncome());
+function renderIncomeYear(year){
+  const a=state.settings.currency, L=esc(cur().label), nowKey=monthKey(new Date()), base=totalLimit();
+  const yTxt=state.settings.digits==="en"?year:fmtInt(+year);
+  document.getElementById("incYTitle").textContent="الدخل والتوفير في سنة "+yTxt;
+  const rows=[], bySrc={}; let exT=0, spT=0, n=0;
+  for(let i=1;i<=12;i++){
+    const k=year+"-"+String(i).padStart(2,"0"); if(k>nowKey) break;
+    const sp=(state.months[k]||[]).filter(x=>itemCur(x)===a).reduce((s,x)=>s+x.price,0), its=monthIncome(k,a), ex=its.reduce((s,x)=>s+(+x.amt||0),0);
+    its.forEach(x=>{ bySrc[x.src]=(bySrc[x.src]||0)+(+x.amt||0); });
+    if(!sp&&!ex) continue;
+    n++; exT+=ex; spT+=sp; rows.push({k,i,sp,ex,saved:base?base+ex-sp:null});
+  }
+  const el=document.getElementById("incYear");
+  if(!rows.length){ el.innerHTML=`<p class="empty">مفيش بيانات بال${esc(cur().name)} في السنة دي.</p>`; return; }
+  const savedT=base?rows.reduce((s,r)=>s+r.saved,0):null;
+  const srcRows=Object.entries(bySrc).sort((p,q)=>q[1]-p[1]), mx=srcRows.length?srcRows[0][1]||1:1;
+  el.innerHTML=`<div class="rep-stats">
+      <div><span>الدخل الإضافي في السنة</span><b class="num inc-amt">${fmt(r2(exT))} <small>${L}</small></b></div>
+      <div><span>متوسط الإضافي في الشهر</span><b class="num">${fmt(Math.round(exT/n))} <small>${L}</small></b></div>
+      ${base?`<div style="grid-column:1 / -1"><span>${savedT>=0?"وفّرت في السنة":"صرفت أكتر من دخلك في السنة بـ"}</span><b class="num" style="color:${savedT>=0?"inherit":"var(--danger)"}">${fmt(r2(Math.abs(savedT)))} <small>${L}</small></b></div>`:""}
+    </div>
+    ${srcRows.length?`<div class="rep-sec">الإضافي من كل مصدر</div><ul class="months">${srcRows.map(([id,v])=>{ const c=srcById(id); return `<li><div style="display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:6px 0"><span class="m-name"><span class="dot" style="background:${c.color};display:inline-block"></span> ${esc(c.name)}</span><span class="m-amt num">${fmt(r2(v))} ${L}</span><span class="bar" style="grid-column:1 / -1"><i style="width:${v/mx*100}%;background:${c.color}"></i></span></div></li>`; }).join("")}</ul>`:""}
+    <div class="rep-sec">شهر بشهر</div>
+    <ul class="months">${rows.reverse().map(r=>`<li><button type="button" data-month="${r.k}" class="${r.k===state.viewMonth?"on":""}">
+      <span class="m-name">${MONTHS[r.i-1]}</span><span class="m-amt num" style="color:${r.saved!=null&&r.saved<0?"var(--danger)":"inherit"}">${r.saved!=null?(r.saved>=0?"وفّرت "+fmt(r2(r.saved)):"زيادة "+fmt(r2(-r.saved)))+" "+L:""}</span>
+      <span class="note" style="grid-column:1 / -1">${base?"دخل "+fmt(r2(base+r.ex))+" (منه إضافي "+fmt(r2(r.ex))+")":"إضافي "+fmt(r2(r.ex))} · صرف ${fmt(r2(r.sp))} ${L}</span></button></li>`).join("")}</ul>
+    ${base?`<p class="note" style="margin:0">التوفير = ميزانيتك الثابتة (${fmt(base)} ${L}) + الدخل الإضافي − اللي صرفته.</p>`:`<p class="note" style="margin:0">حط ميزانية للشهر علشان أحسبلك التوفير.</p>`}`;
+}
+document.getElementById("incYear").addEventListener("click",e=>{ const b=e.target.closest("[data-month]"); if(!b) return; state.viewMonth=b.dataset.month; render(); showTab("budget"); });
 
 /* ---------- Edit an entry's price ---------- */
 function editPrice(m,x){
@@ -934,6 +1077,9 @@ document.getElementById("openSettings").addEventListener("click",()=>{
   openSheet(`<h3>الإعدادات</h3>
     <div class="fld"><b>العملات اللي تبدّل بينها</b><span class="note">كل حاجة بتتسجل بالعملة المختارة فوق وقت ما تضيفها.</span>
       <div class="checks">${CURRENCIES.map(c=>`<label><input type="checkbox" value="${c.code}" ${enabledCurs().includes(c.code)?"checked":""}>${c.name} (${c.label})</label>`).join("")}</div></div>
+    <div class="fld" style="display:flex;flex-direction:column;gap:6px"><b>الدخل الإضافي (أوفر تايم، شغلانة خارجية...)</b>
+      <label class="switch-row"><input type="checkbox" id="extraIn" ${extraInBudget()?"checked":""}> يتحسب ضمن الميزانية اللي بصرف منها</label>
+      <span class="note">لو شلت العلامة، الدخل الإضافي هيتحط على جنب كادخار ومش هيزود حد الصرف، وهيفضل باين في التقارير.</span></div>
     <label class="fld">شكل الأرقام<select id="digSel"><option value="ar" ${state.settings.digits!=="en"?"selected":""}>١٢٣</option><option value="en" ${state.settings.digits==="en"?"selected":""}>123</option></select></label>
     <div class="fld" style="display:flex;flex-direction:column;gap:6px"><b>الأصناف</b><span class="note">غيّر اسم أي صنف، أو ضيف أصناف جديدة (مثلاً: العربية لوحدها والمواصلات لوحدها).</span>
       <div class="row" style="justify-content:flex-start"><button class="secondary" type="button" id="manageCats">عدّل الأصناف (${fmtInt(allCats().length)})</button></div></div>
@@ -961,6 +1107,7 @@ document.getElementById("openSettings").addEventListener("click",()=>{
       state.settings.currencies=on;
       if(!on.includes(state.settings.currency)) state.settings.currency=on[0];
       saveProfile(); render(); }));
+    s.querySelector("#extraIn").addEventListener("change",e=>{ state.settings.extraInBudget=e.target.checked; saveProfile(); render(); toast(e.target.checked?"الدخل الإضافي هيتحسب ضمن الميزانية":"الدخل الإضافي هيتحط على جنب كادخار"); });
     s.querySelector("#digSel").addEventListener("change",e=>{ state.settings.digits=e.target.value; saveProfile(); render(); });
     s.querySelectorAll("[data-forget]").forEach(b=>b.addEventListener("click",()=>{ delete state.learned[b.dataset.forget]; saveProfile(); b.closest("li").remove(); }));
     s.querySelector("#closeSet").addEventListener("click",closeSheet);
@@ -1013,7 +1160,7 @@ function manageCats(back){
 /* ---------- Backup / restore ---------- */
 async function makeBackup(){
   const now=new Date(), d=now.toISOString().slice(0,10);
-  const data={app:"masarif",version:1,exportedAt:now.toISOString(),settings:state.settings,learned:state.learned,months:state.months};
+  const data=backupData(now);
   const name="masarif-backup-"+d+".txt", text=JSON.stringify(data);
   let done=false;
   try{
@@ -1036,6 +1183,14 @@ function applyBackup(j){
   for(const it of items){ if(!it||!it.id||ids.has(it.id)||typeof it.name!=="string"||!isFinite(+it.price)) continue; list.push(it); ids.add(it.id); added++; ch=true; }
   if(ch){ list.sort((x,y)=>(x.ts||0)-(y.ts||0)); touched.push(m); }
   }
+  // extra income: merged by id the same way, never deletes
+  let addedInc=0; const touchedInc=[];
+  if(j.income&&typeof j.income==="object") for(const [m,items] of Object.entries(j.income)){
+    if(!/^\d{4}-\d{2}$/.test(m)||!Array.isArray(items)) continue;
+    const list=state.income[m]=state.income[m]||[], ids=new Set(list.map(i=>i.id)); let ch=false;
+    for(const it of items){ if(!it||!it.id||ids.has(it.id)||!isFinite(+it.amt)||+it.amt<=0) continue; list.push(it); ids.add(it.id); addedInc++; ch=true; }
+    if(ch){ list.sort((x,y)=>(x.ts||0)-(y.ts||0)); touchedInc.push(m); } else if(!list.length) delete state.income[m];
+  }
   if(j.learned&&typeof j.learned==="object") state.learned=Object.assign({},state.learned,j.learned);
   const bs=j.settings||{}, mine=state.settings.customCats||[], mineIds=new Set(mine.map(c=>c.id));
   (bs.customCats||[]).forEach(c=>{ if(c&&c.id&&!mineIds.has(c.id)){ mine.push(c); mineIds.add(c.id); } });
@@ -1045,9 +1200,11 @@ function applyBackup(j){
   if(bs.budgets&&typeof bs.budgets==="object"){ const mb=budgets(), ob=bs.budgets, cats=Object.assign({},mb.cats);
     for(const [id,v] of Object.entries(ob.cats||{})) if(v&&typeof v==="object") cats[id]=Object.assign({},v,cats[id]||{});
     state.settings.budgets={total:Object.assign({},ob.total||{},mb.total),cats}; }
+  if(Array.isArray(bs.incSources)){ const mineS=Array.isArray(state.settings.incSources)?state.settings.incSources.slice():DEFAULT_SRCS.slice(), sIds=new Set(mineS.map(x=>x.id)); bs.incSources.forEach(x=>{ if(x&&x.id&&x.name&&!sIds.has(x.id)){ mineS.push(x); sIds.add(x.id); } }); state.settings.incSources=mineS; }
+  if(typeof bs.extraInBudget==="boolean"&&typeof state.settings.extraInBudget!=="boolean") state.settings.extraInBudget=bs.extraInBudget;
   if(Array.isArray(bs.currencies)) state.settings.currencies=[...new Set((state.settings.currencies||[]).concat(bs.currencies))];
-  touched.forEach(saveMonth); saveProfile(); render(); closeSheet();
-  toast(added?"رجّعت "+fmtInt(added)+" مصروف من النسخة":"كل اللي في النسخة موجود عندك بالفعل");
+  touched.forEach(saveMonth); touchedInc.forEach(saveIncome); saveProfile(); render(); closeSheet();
+  toast(added||addedInc?"رجّعت "+(added?fmtInt(added)+" مصروف":"")+(added&&addedInc?" و":"")+(addedInc?fmtInt(addedInc)+" دخل إضافي":"")+" من النسخة":"كل اللي في النسخة موجود عندك بالفعل");
 }
 function restoreBackup(file){
   const r=new FileReader();
@@ -1111,10 +1268,10 @@ const AUK="masarif-auto";
 function autoCfg(){ let c=null; try{ c=JSON.parse(localStorage.getItem(AUK)||"null"); }catch(e){} c=Object.assign({days:1,last:null,sig:null,warn:null},c||{}); c.days=Math.max(0,Math.floor(+c.days||0)); return c; }
 function autoSet(patch){ try{ localStorage.setItem(AUK,JSON.stringify(Object.assign(autoCfg(),patch))); }catch(e){} }
 function itemCount(months){ let n=0; for(const v of Object.values(months||{})) if(Array.isArray(v)) n+=v.length; return n; }
-function backupData(now){ return {app:"masarif",version:1,exportedAt:now.toISOString(),settings:state.settings,learned:state.learned,months:state.months}; }
+function backupData(now){ return {app:"masarif",version:1,exportedAt:now.toISOString(),settings:state.settings,learned:state.learned,months:state.months,income:state.income}; }
 function dataSig(){
   const set=Object.assign({},state.settings); delete set.lastBackup;
-  const t=JSON.stringify([set,state.learned,state.months]); let h=0;
+  const t=JSON.stringify([set,state.learned,state.months].concat(Object.keys(state.income).length?[state.income]:[])); let h=0;
   for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0;
   return t.length+":"+h;
 }
