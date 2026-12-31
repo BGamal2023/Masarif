@@ -173,7 +173,7 @@ body{padding-bottom:calc(200px + env(safe-area-inset-bottom,0px))}
 .page{display:flex;flex-direction:column;gap:16px}
 .addbar{bottom:calc(60px + env(safe-area-inset-bottom,0px));padding-bottom:10px;padding-top:10px}
 .addbar .hint:empty{display:none}
-.tabbar{position:fixed;inset:auto 0 0 0;z-index:6;background:var(--surface);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);
+.tabbar{position:fixed;inset:auto 0 0 0;z-index:6;background:var(--surface);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);
   padding:4px max(8px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
 .tabbar button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);padding:6px 0;border-radius:12px;min-height:52px;justify-content:center}
 .tabbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -184,6 +184,12 @@ body{padding-bottom:calc(200px + env(safe-area-inset-bottom,0px))}
 .sum-inc{background:transparent;border:1px dashed color-mix(in srgb,var(--accent-ink) 45%,transparent);border-radius:12px;padding:8px 12px;color:var(--accent-ink);text-align:start;font-size:13px}
 .inc-amt{color:#2b8a3e} @media (prefers-color-scheme: dark){.inc-amt{color:#69db7c}}
 .switch-row{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px}
+.plan{display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line);padding:12px 0}
+.plan:last-child{border-bottom:0;padding-bottom:0}.plan:first-child{padding-top:0}
+.plan-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.plan-top b{font-weight:600;overflow-wrap:anywhere;min-width:0}.plan-top .num{font-weight:600;white-space:nowrap}
+.plan .bar{height:8px}
+.plan-prev{background:var(--accent-soft);border-radius:12px;padding:10px 12px;font-size:14px}
 .summary.compact .total{font-size:22px;justify-content:center}
 .toast{bottom:calc(190px + env(safe-area-inset-bottom,0px))}
 @media (max-width:380px){.addbar form{grid-template-columns:1fr 90px}.addbar .primary{grid-column:1 / -1;padding:10px}}
@@ -227,6 +233,16 @@ body{padding-bottom:calc(200px + env(safe-area-inset-bottom,0px))}
     <h2 id="logH">المشتريات <span id="logCount"></span></h2>
     <div class="cards-tools"><button class="secondary" type="button" data-manage-cats>+ صنف جديد / عدّل الأصناف</button></div>
     <ul class="log" id="log"></ul>
+  </section>
+  </div>
+
+  <div class="page" data-page="plans" hidden>
+  <section class="card" aria-labelledby="planH">
+    <h2 id="planH">مصاريف متقسّمة على شهور <span id="planCount"></span></h2>
+    <p class="tiphint" style="margin:0">للحاجات الكبيرة زي شراء عربية أو حج وعمرة: اكتب المبلغ كله وعدد الشهور، ونصيب كل شهر هينزل لوحده في مصاريفه.</p>
+    <div id="planSum"></div>
+    <ul class="cats" id="planList" style="gap:0"></ul>
+    <div class="cards-tools"><button class="primary" type="button" id="addPlan" style="padding:10px 18px">+ ضيف مصروف متقسّم</button></div>
   </section>
   </div>
 
@@ -288,6 +304,7 @@ body{padding-bottom:calc(200px + env(safe-area-inset-bottom,0px))}
 <nav class="tabbar" id="tabbar" dir="rtl" lang="ar" aria-label="الصفحات">
   <button type="button" data-tab="month"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>الشهر</button>
   <button type="button" data-tab="log"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg>المشتريات</button>
+  <button type="button" data-tab="plans"><svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="6" rx="1.8"/><rect x="3.5" y="14" width="4.2" height="6" rx="1.2"/><rect x="9.9" y="14" width="4.2" height="6" rx="1.2"/><rect x="16.3" y="14" width="4.2" height="6" rx="1.2"/></svg>متقسّمة</button>
   <button type="button" data-tab="groups"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>المجموعات</button>
   <button type="button" data-tab="budget"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 12V3.5M12 12l6 6"/></svg>الميزانية</button>
   <button type="button" data-tab="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>التقارير</button>
@@ -439,6 +456,25 @@ function incSum(m,c){ return monthIncome(m,c).reduce((a,x)=>a+(+x.amt||0),0); }
 function effLimit(m){ const tl=totalLimit(); if(!tl) return null; return tl+(extraInBudget()?incSum(m):0); }
 function r2(n){ return Math.round(n*100)/100; }
 
+/* ---------- Big costs split over months ---------- */
+// settings.plans=[{id,name,cat,amt,n,start:"2026-12",cur,ts}]. Shares are worked out on the fly and never stored
+// in state.months, so editing or deleting a plan corrects every month at once.
+function plans(){ return Array.isArray(state.settings.plans)?state.settings.plans:[]; }
+function ymIdx(k){ const [y,m]=k.split("-").map(Number); return y*12+m-1; }
+function ymKey(i){ return Math.floor(i/12)+"-"+String(i%12+1).padStart(2,"0"); }
+function planShare(p,i){ // i = 0..n-1; the last month takes the rounding difference, so shares add up to amt exactly
+  if(i<0||i>=p.n) return 0;
+  const each=Math.floor(p.amt/p.n*100)/100; return i===p.n-1?r2(p.amt-each*(p.n-1)):each;
+}
+function planItem(p,m){
+  const i=ymIdx(m)-ymIdx(p.start), v=planShare(p,i); if(!v) return null;
+  const [y,mm]=m.split("-").map(Number);
+  return {id:"plan-"+p.id,plan:p.id,nth:i+1,of:p.n,name:p.name,price:v,cat:p.cat,cur:p.cur,ts:new Date(y,mm-1,1).getTime()};
+}
+// everything that counts as spending in a month: recorded purchases + this month's share of each plan
+function monthItems(m){ return (state.months[m]||[]).concat(plans().map(p=>planItem(p,m)).filter(Boolean)); }
+function validPlan(p){ return !!p&&typeof p.id==="string"&&typeof p.name==="string"&&+p.amt>0&&Number.isInteger(p.n)&&p.n>=1&&p.n<=600&&/^\d{4}-(0[1-9]|1[0-2])$/.test(p.start); }
+
 /* ---------- Storage: db when available, browser storage as fallback ---------- */
 let db=null, uid=null, ready=false;
 const LS="expenses-trial-v1";
@@ -520,20 +556,21 @@ function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 /* ---------- Render ---------- */
 function render(){
   const m=state.viewMonth, active=state.settings.currency;
-  const monthAll=state.months[m]||[];
+  const monthAll=monthItems(m);
   const items=monthAll.filter(x=>itemCur(x)===active).sort((a,b)=>b.ts-a.ts);
   document.getElementById("curSwitch").innerHTML=enabledCurs().map(c=>{ const i=curInfo(c);
     return `<button type="button" data-cur="${c}" aria-pressed="${c===active}">${esc(i.name)}</button>`; }).join("");
   const others={}; monthAll.forEach(x=>{ const c=itemCur(x); if(c!==active) others[c]=(others[c]||0)+x.price; });
   const othersText=Object.entries(others).map(([c,v])=>fmt(v)+" "+curInfo(c).label).join(" و ");
-  const total=items.reduce((s,x)=>s+x.price,0);
+  const total=r2(items.reduce((s,x)=>s+x.price,0));
   document.getElementById("monthLabel").textContent=monthTitle(m);
   document.getElementById("total").textContent=fmt(total);
   document.getElementById("cur").textContent=cur().label;
   document.getElementById("nextM").disabled = m>=monthKey(new Date());
-  const days=new Set(items.map(x=>new Date(x.ts).toDateString())).size;
+  const daily=items.filter(x=>!x.plan), dailySum=daily.reduce((s,x)=>s+x.price,0), split=r2(total-dailySum);
+  const days=new Set(daily.map(x=>new Date(x.ts).toDateString())).size;
   document.getElementById("subline").textContent = items.length
-    ? fmtInt(items.length)+" حاجة في "+fmtInt(days)+" يوم"+ (days? " · متوسط اليوم "+fmt(Math.round(total/days))+" "+cur().label : "")
+    ? [daily.length?fmtInt(daily.length)+" حاجة في "+fmtInt(days)+" يوم · متوسط اليوم "+fmt(Math.round(dailySum/days))+" "+cur().label:"", split?"شامل "+fmt(split)+" "+cur().label+" مصاريف متقسّمة":""].filter(Boolean).join(" · ")
     : "لسه مفيش مصاريف بال"+cur().name+" في الشهر ده";
   if(othersText) document.getElementById("subline").textContent += " · وكمان صرفت "+othersText;
 
@@ -550,6 +587,7 @@ function render(){
     ? `دخل إضافي الشهر ده: <b class="num">${fmt(ex)} ${esc(cur().label)}</b>${extraInBudget()?(base?" (محسوب في الميزانية)":""):" (على جنب كادخار)"} · سجّل تاني +`
     : `+ سجّل دخل إضافي (أوفر تايم، شغلانة خارجية...)`;
   renderBudgetPage(total);
+  renderPlans(m);
   renderIncome(m,total);
   renderIncomeYear(m.split("-")[0]);
 
@@ -587,7 +625,7 @@ function render(){
   let yTotal=0, yMax=0; const mrows=[];
   for(let i=1;i<=12;i++){
     const k=year+"-"+String(i).padStart(2,"0"); if(k>nowKey) break;
-    const sum=(state.months[k]||[]).filter(x=>itemCur(x)===active).reduce((a,x)=>a+x.price,0);
+    const sum=monthItems(k).filter(x=>itemCur(x)===active).reduce((a,x)=>a+x.price,0);
     yTotal+=sum; yMax=Math.max(yMax,sum); mrows.push({k,i,sum});
   }
   document.getElementById("yearTitle").textContent="مصاريف سنة "+(state.settings.digits==="en"?year:fmtInt(+year));
@@ -612,9 +650,10 @@ function render(){
       const c=catById(x.cat)||{name:"؟",color:"#868e96"};
       html+=`<li class="item" data-id="${esc(x.id)}"><button type="button" class="item-name" data-act="report" title="صرفت قد إيه على دي">${esc(x.name)}</button><span class="item-price num">${fmt(x.price)} ${esc(cur().label)}</span>
         <span class="item-tools"><span class="chip"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</span>
+        ${x.plan?`<span class="note">نصيب الشهر · ${fmtInt(x.nth)} من ${fmtInt(x.of)}</span><button class="link" data-act="plan" data-plan="${esc(x.plan)}" type="button">عدّل التقسيم</button></span></li>`:`
         <button class="link" data-act="edit" type="button">عدّل السعر</button>
         <button class="link" data-act="recat" type="button">غيّر الصنف</button>
-        <button class="link danger" data-act="del" type="button">امسح</button></span></li>`;
+        <button class="link danger" data-act="del" type="button">امسح</button></span></li>`}`;
     }
     logEl.innerHTML=html;
   }
@@ -699,7 +738,8 @@ form.addEventListener("submit",e=>{
 
 document.getElementById("log").addEventListener("click",e=>{
   const btn=e.target.closest("[data-act]"); if(!btn) return;
-  const li=btn.closest(".item"), id=li.dataset.id, m=state.viewMonth, list=state.months[m]||[], x=list.find(i=>i.id===id); if(!x) return;
+  const li=btn.closest(".item"), id=li.dataset.id, m=state.viewMonth, list=state.months[m]||[], x=monthItems(m).find(i=>i.id===id); if(!x) return;
+  if(btn.dataset.act==="plan"){ editPlan(x.plan); return; }
   if(btn.dataset.act==="report"){ openReport({kind:"item",key:itemKey(x.name),name:x.name}); return; }
   if(btn.dataset.act==="edit"){ editPrice(m,x); return; }
   if(btn.dataset.act==="del"){
@@ -725,13 +765,14 @@ document.getElementById("prevM").addEventListener("click",()=>{ const [y,m]=stat
 document.getElementById("nextM").addEventListener("click",()=>{ const [y,m]=state.viewMonth.split("-").map(Number); const n=monthKey(new Date(y,m,1)); if(n<=monthKey(new Date())){ state.viewMonth=n; render(); } });
 
 /* ---------- Pages ---------- */
-const TABS=["month","log","groups","budget","reports"], TABK="masarif-tab";
+const TABS=["month","log","plans","groups","budget","reports"], TABK="masarif-tab";
 let tab="month"; try{ const t=localStorage.getItem(TABK); if(TABS.includes(t)) tab=t; }catch(e){}
 function showTab(t){
   if(!TABS.includes(t)) t="month"; tab=t;
   document.querySelectorAll(".page").forEach(p=>p.hidden=p.dataset.page!==t);
   document.querySelectorAll("#tabbar [data-tab]").forEach(b=>{ if(b.dataset.tab===t) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
   document.querySelector(".summary").classList.toggle("compact",t!=="month");
+  document.querySelector(".addbar").hidden=t==="plans"; // that page has its own add button
   try{ localStorage.setItem(TABK,t); }catch(e){}
   document.getElementById("findList").hidden=true;
   window.scrollTo({top:0});
@@ -740,7 +781,7 @@ document.getElementById("tabbar").addEventListener("click",e=>{ const b=e.target
 
 function renderBudgetPage(total){
   const tl=effLimit(state.viewMonth), L=esc(cur().label), m=state.viewMonth;
-  const by={}; (state.months[m]||[]).forEach(x=>{ if(itemCur(x)===state.settings.currency) by[x.cat]=(by[x.cat]||0)+x.price; });
+  const by={}; monthItems(m).forEach(x=>{ if(itemCur(x)===state.settings.currency) by[x.cat]=(by[x.cat]||0)+x.price; });
   const el=document.getElementById("budTotal");
   el.innerHTML = tl ? `<ul class="cats"><li><div class="cat-row"><span class="dot" style="background:var(--accent)"></span><span class="cat-name">الشهر كله</span><span class="cat-amt num">${fmt(total)} ${L}</span>
       <span class="cat-meta">${budText(total,tl)}</span><span class="bar limit"><i style="width:${Math.min(100,total/tl*100)}%;background:${budColor(budLevel(total,tl),"var(--accent)")}"></i></span></div></li></ul>`
@@ -847,7 +888,7 @@ function renderIncomeYear(year){
   const rows=[], bySrc={}; let exT=0, spT=0, n=0;
   for(let i=1;i<=12;i++){
     const k=year+"-"+String(i).padStart(2,"0"); if(k>nowKey) break;
-    const sp=(state.months[k]||[]).filter(x=>itemCur(x)===a).reduce((s,x)=>s+x.price,0), its=monthIncome(k,a), ex=its.reduce((s,x)=>s+(+x.amt||0),0);
+    const sp=monthItems(k).filter(x=>itemCur(x)===a).reduce((s,x)=>s+x.price,0), its=monthIncome(k,a), ex=its.reduce((s,x)=>s+(+x.amt||0),0);
     its.forEach(x=>{ bySrc[x.src]=(bySrc[x.src]||0)+(+x.amt||0); });
     if(!sp&&!ex) continue;
     n++; exT+=ex; spT+=sp; rows.push({k,i,sp,ex,saved:base?base+ex-sp:null});
@@ -874,6 +915,76 @@ function renderIncomeYear(year){
 }
 document.getElementById("incYear").addEventListener("click",e=>{ const b=e.target.closest("[data-month]"); if(!b) return; state.viewMonth=b.dataset.month; render(); showTab("budget"); });
 
+/* ---------- Split costs: page, add/edit sheet ---------- */
+function nMonths(n){ return n===1?"شهر واحد":n===2?"شهرين":fmtInt(n)+(n%100>=3&&n%100<=10?" شهور":" شهر"); }
+function planSpan(p){ return p.n===1?"في "+monthTitle(p.start):"من "+monthTitle(p.start)+" لحد "+monthTitle(ymKey(ymIdx(p.start)+p.n-1)); }
+function renderPlans(m){
+  const a=state.settings.currency, L=esc(cur().label), nowI=ymIdx(monthKey(new Date()));
+  const list=plans().filter(p=>itemCur(p)===a), others=plans().length-list.length;
+  const mine=r2(list.reduce((t,p)=>t+planShare(p,ymIdx(m)-ymIdx(p.start)),0));
+  const rows=list.map(p=>{ const done=Math.max(0,Math.min(p.n,nowI-ymIdx(p.start)+1)); let paid=0; for(let i=0;i<done;i++) paid+=planShare(p,i); return {p,done,paid:r2(paid),left:r2(p.amt-paid)}; })
+    .sort((x,y)=>(x.done===x.p.n)-(y.done===y.p.n)||(y.p.ts||0)-(x.p.ts||0));
+  document.getElementById("planCount").textContent=list.length?fmtInt(list.length):"";
+  document.getElementById("planSum").innerHTML=list.length?`<div class="rep-stats"><div><span>نصيب ${esc(monthTitle(m))}</span><b class="num">${fmt(mine)} <small>${L}</small></b></div>
+    <div><span>لسه هيتحسب بعد كده</span><b class="num">${fmt(r2(rows.reduce((t,x)=>t+x.left,0)))} <small>${L}</small></b></div></div>`:"";
+  document.getElementById("planList").innerHTML=(rows.length?rows.map(({p,done,paid,left})=>{ const c=catById(p.cat)||{name:"؟",color:"#868e96"};
+    return `<li class="plan" data-plan="${esc(p.id)}"><div class="plan-top"><b>${esc(p.name)}</b><span class="num">${fmt(p.amt)} ${L}</span></div>
+      <span class="note">${fmt(planShare(p,0))} ${L} كل شهر لمدة ${nMonths(p.n)}، ${esc(planSpan(p))}</span>
+      <span class="bar"><i style="width:${paid/p.amt*100}%;background:${c.color}"></i></span>
+      <span class="note">${done===0?"لسه مبدأش":done===p.n?"خلص، اتحسب كله":`اتحسب ${fmt(paid)} (${fmtInt(done)} من ${fmtInt(p.n)}) · باقي ${fmt(left)} ${L}`}</span>
+      <span class="item-tools"><span class="chip"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</span><button class="link" type="button" data-pact="edit">عدّل</button><button class="link danger" type="button" data-pact="del">امسح</button></span></li>`; }).join("")
+    :`<li class="empty">لسه مفيش مصاريف متقسّمة بال${esc(cur().name)}.</li>`)+(others?`<li class="note" style="padding-top:10px">عندك كمان ${fmtInt(others)} بعملة تانية، غيّر العملة من صفحة الشهر تشوفهم.</li>`:"");
+}
+document.getElementById("addPlan").addEventListener("click",()=>editPlan(null));
+document.getElementById("planList").addEventListener("click",e=>{
+  const b=e.target.closest("[data-pact]"); if(!b) return; const id=b.closest("[data-plan]").dataset.plan;
+  if(b.dataset.pact==="edit"){ editPlan(id); return; }
+  if(b.dataset.armed){ state.settings.plans=plans().filter(p=>p.id!==id); saveProfile(); render(); toast("اتمسح من كل الشهور"); }
+  else { b.dataset.armed="1"; b.textContent="متأكد؟ هيتشال من كل الشهور"; setTimeout(()=>{ if(b.isConnected){ delete b.dataset.armed; b.textContent="امسح"; } },3500); }
+});
+// big amounts get typed with thousands separators: "60,000" is sixty thousand, not 60
+function parseBig(v){ return parsePrice(String(v).replace(/[,،٬](?=[\d٠-٩]{3}(?![\d٠-٩]))/g,"")); }
+function editPlan(id){
+  const p=id?plans().find(x=>x.id===id):null; if(id&&!p) return;
+  const c=p?itemCur(p):state.settings.currency, ci=curInfo(c), L=esc(ci.label), nowI=ymIdx(monthKey(new Date()));
+  const startI=p?ymIdx(p.start):nowI, from=Math.min(startI,nowI-24), to=Math.max(startI,nowI+24);
+  let picked=!!p; // once the user picks a category, typing the name no longer changes it
+  openSheet(`<h3>${p?"عدّل «"+esc(p.name)+"»":"مصروف متقسّم جديد"}</h3>
+    ${p?`<p>التعديل هيتطبق على كل شهور التقسيم، اللي فات منها كمان.</p>`:""}
+    <label class="fld">إيه هو؟<input id="plName" type="text" placeholder="مثلاً: شراء عربية، عمرة" value="${p?esc(p.name):""}"></label>
+    <label class="fld">المبلغ كله (${L})<input id="plAmt" class="money-in num" type="text" inputmode="decimal" placeholder="مثلاً 60000" value="${p?esc(String(p.amt)):""}"></label>
+    <label class="fld">يتقسم على كام شهر؟<input id="plN" class="money-in num" type="text" inputmode="numeric" placeholder="مثلاً 12" value="${p?p.n:""}"></label>
+    <label class="fld">يبدأ من شهر<select id="plStart">${Array.from({length:to-from+1},(_,i)=>{ const k=ymKey(from+i); return `<option value="${k}" ${from+i===startI?"selected":""}>${esc(monthTitle(k))}${from+i===nowI?" (الشهر الحالي)":""}</option>`; }).join("")}</select></label>
+    <label class="fld">الصنف<select id="plCat">${searchCats().map(x=>`<option value="${esc(x.id)}" ${x.id===(p?p.cat:"other")?"selected":""}>${esc(x.name)}</option>`).join("")}<option value="+">+ صنف جديد</option></select></label>
+    <label class="fld" id="plNewW" hidden>اسم الصنف الجديد<input id="plNew" type="text" placeholder="مثلاً: حج وعمرة"></label>
+    <div class="plan-prev" id="plPrev" aria-live="polite" hidden></div>
+    ${p?"":`<p class="note">لو سجّلت المبلغ ده قبل كده في المشتريات، امسحه من هناك علشان ميتحسبش مرتين.</p>`}
+    <div class="row"><button class="primary" type="button" id="plSave" style="padding:10px 18px">احفظ</button><button class="link" type="button" id="plCancel">إلغاء</button></div>`, s=>{
+    const q=i=>s.querySelector("#"+i), nm=q("plName"), am=q("plAmt"), nn=q("plN"), st=q("plStart"), ct=q("plCat"), nw=q("plNew");
+    if(!p) setTimeout(()=>nm.focus(),50);
+    const months=()=>{ const t=toLatinDigits(nn.value).trim(); return /^\d+$/.test(t)&&+t>=1&&+t<=600?+t:null; };
+    const prev=()=>{ const a=parseBig(am.value), n=months(), box=q("plPrev"); box.hidden=!(a&&n); if(a&&n){ const d={amt:a,n,start:st.value}; box.textContent="يعني "+fmt(planShare(d,0))+" "+ci.label+" كل شهر، "+planSpan(d)+"."; } };
+    [am,nn].forEach(e=>e.addEventListener("input",prev)); st.addEventListener("change",prev); prev();
+    nm.addEventListener("input",()=>{ if(picked) return; const g=nm.value.trim()?guessCategory(nm.value.trim()):null; ct.value=g&&catById(g.cat)?g.cat:"other"; });
+    ct.addEventListener("change",()=>{ picked=true; q("plNewW").hidden=ct.value!=="+"; if(ct.value==="+") nw.focus(); });
+    q("plCancel").addEventListener("click",closeSheet);
+    q("plSave").addEventListener("click",()=>{
+      const name=nm.value.trim(), a=parseBig(am.value), n=months();
+      if(!name){ toast("اكتب اسم المصروف"); nm.focus(); return; }
+      if(a===null){ toast("اكتب المبلغ بالأرقام، مثلاً 60000"); am.focus(); return; }
+      if(n===null){ toast("اكتب عدد الشهور، من ١ لحد ٦٠٠"); nn.focus(); return; }
+      if(a/n<0.01){ toast("المبلغ صغير على عدد الشهور ده"); am.focus(); return; }
+      let cat=ct.value;
+      if(cat==="+"){ const v=nw.value.trim(); if(!v){ toast("اكتب اسم الصنف الجديد"); nw.focus(); return; }
+        const ex=searchCats().find(x=>norm(x.name)===norm(v));
+        if(ex) cat=ex.id; else { const custom=state.settings.customCats||[]; cat="c"+Date.now().toString(36); custom.push({id:cat,name:v,color:EXTRA_COLORS[custom.length%EXTRA_COLORS.length]}); state.settings.customCats=custom; } }
+      const now=Date.now(), e={id:p?p.id:"p"+now.toString(36)+Math.random().toString(36).slice(2,6),name,cat,amt:a,n,start:st.value,cur:c,ts:p?p.ts:now};
+      state.settings.plans=p?plans().map(x=>x.id===p.id?e:x):plans().concat([e]);
+      saveProfile(); closeSheet(); render(); toast((p?"اتعدّل: ":"اتقسم: ")+fmt(planShare(e,0))+" "+ci.label+" كل شهر لمدة "+nMonths(n));
+    });
+  });
+}
+
 /* ---------- Edit an entry's price ---------- */
 function editPrice(m,x){
   const L=esc(curInfo(itemCur(x)).label);
@@ -894,7 +1005,7 @@ function limVal(v){ return v?String(v):""; }
 
 /* ---------- Monthly budget: total + per category ---------- */
 function monthSpend(){ const m=state.viewMonth, a=state.settings.currency; const by={}; let t=0;
-  for(const x of state.months[m]||[]) if(itemCur(x)===a){ by[x.cat]=(by[x.cat]||0)+x.price; t+=x.price; } return {by,t}; }
+  for(const x of monthItems(m)) if(itemCur(x)===a){ by[x.cat]=(by[x.cat]||0)+x.price; t+=x.price; } return {by,t}; }
 function openBudget(){
   const sp=monthSpend(), L=esc(cur().label), cats=allCats().concat([{id:"other",name:"حاجات تانية",color:"#868e96"}]);
   openSheet(`<h3>ميزانية الشهر</h3>
@@ -953,6 +1064,7 @@ document.getElementById("groups").addEventListener("click",e=>{
 /* ---------- Report: one category or one item, month by month ---------- */
 function allYears(){
   const now=new Date().getFullYear(); let min=now;
+  for(const p of plans()) min=Math.min(min,+p.start.slice(0,4));
   for(const k of Object.keys(state.months)) if((state.months[k]||[]).length) min=Math.min(min,+k.slice(0,4));
   return {min,max:now};
 }
@@ -975,7 +1087,7 @@ function openReport(rep){
   const rows=[], picked=[]; let yTotal=0,yMax=0,n=0;
   for(let i=1;i<=12;i++){
     const k=year+"-"+String(i).padStart(2,"0"); if(k>nowKey) break;
-    const its=(state.months[k]||[]).filter(x=>itemCur(x)===active&&match(x));
+    const its=monthItems(k).filter(x=>itemCur(x)===active&&match(x));
     const sum=its.reduce((a,x)=>a+x.price,0);
     yTotal+=sum; yMax=Math.max(yMax,sum); n+=its.length; picked.push(...its); rows.push({k,i,sum,cnt:its.length});
   }
@@ -1038,7 +1150,8 @@ function catMatches(q){ const k=itemKey(q); return searchCats().filter(c=>!k||it
 function itemMatches(q){
   const k=itemKey(q); if(!k) return [];
   const map=new Map();
-  for(const list of Object.values(state.months)) for(const x of list||[]){
+  const nowI=ymIdx(monthKey(new Date())), due=plans().flatMap(p=>Array.from({length:Math.max(0,Math.min(p.n,nowI-ymIdx(p.start)+1))},(_,i)=>planItem(p,ymKey(ymIdx(p.start)+i))).filter(Boolean));
+  for(const list of Object.values(state.months).concat([due])) for(const x of list||[]){
     const key=itemKey(x.name); if(!key.includes(k)) continue;
     const e=map.get(key)||{key,name:x.name,n:0,ts:0,cat:x.cat}; e.n++; if((x.ts||0)>=e.ts){ e.ts=x.ts||0; e.name=x.name; e.cat=x.cat; } map.set(key,e);
   }
@@ -1119,7 +1232,7 @@ document.getElementById("openSettings").addEventListener("click",()=>{
 });
 
 /* ---------- Manage categories ---------- */
-function catUse(id){ let n=0; for(const l of Object.values(state.months)) for(const it of l||[]) if(it.cat===id) n++; return n; }
+function catUse(id){ let n=0; for(const l of Object.values(state.months)) for(const it of l||[]) if(it.cat===id) n++; return n+plans().filter(p=>p.cat===id).length; }
 let catsBack=null;
 function manageCats(back){
   if(typeof back==="function") catsBack=back; else if(back===null) catsBack=null;
@@ -1152,6 +1265,7 @@ function manageCats(back){
       const id=b.dataset.delcat, n=catUse(id);
       if(!b.dataset.armed){ b.dataset.armed="1"; b.textContent=n?"متأكد؟ "+times(n)+" هتروح لحاجات تانية":"متأكد؟ دوس تاني"; return; }
       for(const [mk,l] of Object.entries(state.months)){ let ch=false; for(const it of l||[]) if(it.cat===id){ it.cat="other"; ch=true; } if(ch) saveMonth(mk); }
+      if(plans().some(p=>p.cat===id)) state.settings.plans=plans().map(p=>p.cat===id?Object.assign({},p,{cat:"other"}):p);
       for(const k of Object.keys(state.learned)) if(state.learned[k]===id) delete state.learned[k];
       state.settings.customCats=(state.settings.customCats||[]).filter(c=>c.id!==id);
       if(state.settings.budgets&&state.settings.budgets.cats) delete state.settings.budgets.cats[id];
@@ -1188,7 +1302,7 @@ function applyBackup(j){
   if(ch){ list.sort((x,y)=>(x.ts||0)-(y.ts||0)); touched.push(m); }
   }
   // extra income: merged by id the same way, never deletes
-  let addedInc=0; const touchedInc=[];
+  let addedInc=0, addedPl=0; const touchedInc=[];
   if(j.income&&typeof j.income==="object") for(const [m,items] of Object.entries(j.income)){
     if(!/^\d{4}-\d{2}$/.test(m)||!Array.isArray(items)) continue;
     const list=state.income[m]=state.income[m]||[], ids=new Set(list.map(i=>i.id)); let ch=false;
@@ -1205,10 +1319,11 @@ function applyBackup(j){
     for(const [id,v] of Object.entries(ob.cats||{})) if(v&&typeof v==="object") cats[id]=Object.assign({},v,cats[id]||{});
     state.settings.budgets={total:Object.assign({},ob.total||{},mb.total),cats}; }
   if(Array.isArray(bs.incSources)){ const mineS=Array.isArray(state.settings.incSources)?state.settings.incSources.slice():DEFAULT_SRCS.slice(), sIds=new Set(mineS.map(x=>x.id)); bs.incSources.forEach(x=>{ if(x&&x.id&&x.name&&!sIds.has(x.id)){ mineS.push(x); sIds.add(x.id); } }); state.settings.incSources=mineS; }
+  if(Array.isArray(bs.plans)){ const mineP=plans().slice(), pIds=new Set(mineP.map(p=>p.id)); bs.plans.forEach(p=>{ if(validPlan(p)&&!pIds.has(p.id)){ mineP.push(Object.assign({},p,{amt:+p.amt})); pIds.add(p.id); addedPl++; } }); state.settings.plans=mineP; }
   if(typeof bs.extraInBudget==="boolean"&&typeof state.settings.extraInBudget!=="boolean") state.settings.extraInBudget=bs.extraInBudget;
   if(Array.isArray(bs.currencies)) state.settings.currencies=[...new Set((state.settings.currencies||[]).concat(bs.currencies))];
   touched.forEach(saveMonth); touchedInc.forEach(saveIncome); saveProfile(); render(); closeSheet();
-  toast(added||addedInc?"رجّعت "+(added?fmtInt(added)+" مصروف":"")+(added&&addedInc?" و":"")+(addedInc?fmtInt(addedInc)+" دخل إضافي":"")+" من النسخة":"كل اللي في النسخة موجود عندك بالفعل");
+  toast(added||addedInc||addedPl?"رجّعت "+[added?fmtInt(added)+" مصروف":"",addedInc?fmtInt(addedInc)+" دخل إضافي":"",addedPl?fmtInt(addedPl)+" مصروف متقسّم":""].filter(Boolean).join(" و")+" من النسخة":"كل اللي في النسخة موجود عندك بالفعل");
 }
 function restoreBackup(file){
   const r=new FileReader();
