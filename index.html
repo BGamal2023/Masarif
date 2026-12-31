@@ -855,11 +855,15 @@ function renderIncomeYear(year){
   const el=document.getElementById("incYear");
   if(!rows.length){ el.innerHTML=`<p class="empty">مفيش بيانات بال${esc(cur().name)} في السنة دي.</p>`; return; }
   const savedT=base?rows.reduce((s,r)=>s+r.saved,0):null;
+  // average saving: finished months only (the current one still has spending to come), unless it is all we have
+  const done=rows.filter(r=>r.k<nowKey), avgRows=done.length?done:rows, avgSaved=base?Math.round(avgRows.reduce((s,r)=>s+r.saved,0)/avgRows.length):null;
+  const avgNote=!done.length?"الشهر الحالي بس، ولسه ماخلصش":(done.length===1?"محسوب على شهر واحد خلص":done.length===2?"محسوب على شهرين خلصوا":"محسوب على "+fmtInt(done.length)+(done.length>10?" شهر خلصوا":" شهور خلصوا"))+(done.length<rows.length?"، من غير الشهر الحالي":"");
   const srcRows=Object.entries(bySrc).sort((p,q)=>q[1]-p[1]), mx=srcRows.length?srcRows[0][1]||1:1;
   el.innerHTML=`<div class="rep-stats">
       <div><span>الدخل الإضافي في السنة</span><b class="num inc-amt">${fmt(r2(exT))} <small>${L}</small></b></div>
       <div><span>متوسط الإضافي في الشهر</span><b class="num">${fmt(Math.round(exT/n))} <small>${L}</small></b></div>
-      ${base?`<div style="grid-column:1 / -1"><span>${savedT>=0?"وفّرت في السنة":"صرفت أكتر من دخلك في السنة بـ"}</span><b class="num" style="color:${savedT>=0?"inherit":"var(--danger)"}">${fmt(r2(Math.abs(savedT)))} <small>${L}</small></b></div>`:""}
+      ${base?`<div style="grid-column:1 / -1"><span>${savedT>=0?"وفّرت في السنة":"صرفت أكتر من دخلك في السنة بـ"}</span><b class="num" style="color:${savedT>=0?"inherit":"var(--danger)"}">${fmt(r2(Math.abs(savedT)))} <small>${L}</small></b></div>
+      <div style="grid-column:1 / -1" id="avgSaved"><span>${avgSaved>=0?"متوسط التوفير في الشهر":"متوسط الزيادة عن دخلك في الشهر"}</span><b class="num" style="color:${avgSaved>=0?"inherit":"var(--danger)"}">${fmt(Math.abs(avgSaved))} <small>${L}</small></b><span class="note">${avgNote}</span></div>`:""}
     </div>
     ${srcRows.length?`<div class="rep-sec">الإضافي من كل مصدر</div><ul class="months">${srcRows.map(([id,v])=>{ const c=srcById(id); return `<li><div style="display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:6px 0"><span class="m-name"><span class="dot" style="background:${c.color};display:inline-block"></span> ${esc(c.name)}</span><span class="m-amt num">${fmt(r2(v))} ${L}</span><span class="bar" style="grid-column:1 / -1"><i style="width:${v/mx*100}%;background:${c.color}"></i></span></div></li>`; }).join("")}</ul>`:""}
     <div class="rep-sec">شهر بشهر</div>
